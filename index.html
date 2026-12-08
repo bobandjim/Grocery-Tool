@@ -7,7 +7,7 @@
 <title>Grocery List</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="app">
 
 <header class="top">
   <h1><span>Grocery <span class="mark">List</span></span> <a href="admin.html" id="adminLink">Edit items</a></h1>
@@ -17,12 +17,12 @@
   </div>
 </header>
 
-<main>
+<div class="scroll" id="scroll"><main>
   <div id="browse"><p class="empty">Loading items…</p></div>
 
   <h2 class="block" id="cart">Cart <span class="count" id="cartCount">0</span></h2>
   <div class="card" id="cartList"><p class="empty">Loading cart…</p></div>
-</main>
+</main></div>
 
 <div class="cartbar"><button type="button" id="toCart">Cart</button></div>
 
