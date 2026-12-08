@@ -1,0 +1,175 @@
+/* Look and feel based on the Stop & Shop website (stopandshop.com, Dec 2026):
+   magenta for main actions, green for add-to-cart, near-black teal text,
+   warm grey lines, light grey page, white cards with 10px corners,
+   44px tall buttons, white header with a thin grey rule. */
+:root {
+  --brand: #e0004d;       /* their primary button */
+  --brand-dark: #be0041;  /* their primary hover */
+  --brand-soft: #fde8ef;
+  --add: #428202;         /* their add-to-cart button */
+  --add-dark: #3b5d00;
+  --add-soft: #eef5e6;
+  --ink: #001919;         /* their body text */
+  --muted: #63666a;       /* their secondary text */
+  --line: #d9d9d6;        /* their borders */
+  --bg: #f5f5f5;          /* their light background */
+  --red: #a60829;
+  --radius: 10px;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font: 17px/1.4 "Helvetica Neue", Helvetica, -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  padding-bottom: 96px;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+
+.testbar { background: #fff3c4; color: #6b5300; text-align: center; font-size: 14px; padding: 6px 10px; font-weight: 700; }
+
+/* Header: white with a grey rule and a magenta accent line on top */
+header.top {
+  position: sticky; top: 0; z-index: 10;
+  background: #fff; color: var(--ink);
+  border-top: 4px solid var(--brand);
+  border-bottom: 1px solid var(--line);
+  padding: 12px 16px 14px;
+}
+header.top h1 { margin: 0 0 12px; font-size: 22px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; letter-spacing: -.01em; }
+header.top h1 .mark { color: var(--brand); }
+header.top h1 a { color: var(--brand); font-size: 15px; font-weight: 700; text-decoration: none; }
+.search { position: relative; }
+.search input {
+  width: 100%; height: 46px;
+  border: 2px solid var(--line); border-radius: var(--radius);
+  padding: 0 44px 0 42px; font-size: 17px; color: var(--ink);
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23e0004d' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5 21 21'/%3E%3C/svg%3E") no-repeat 12px 50%;
+  -webkit-appearance: none; appearance: none;
+}
+.search input:focus { outline: none; border-color: var(--ink); }
+.search input::-webkit-search-cancel-button { display: none; }
+.search .clear {
+  position: absolute; right: 3px; top: 50%; transform: translateY(-50%);
+  border: 0; background: none; font-size: 24px; color: var(--muted);
+  width: 40px; height: 40px;
+}
+
+main { padding: 12px; max-width: 640px; margin: 0 auto; }
+h2.block { font-size: 21px; font-weight: 800; margin: 24px 4px 10px; display: flex; align-items: center; gap: 8px; }
+.count { background: var(--brand); color: #fff; border-radius: 999px; font-size: 14px; padding: 1px 9px; font-weight: 700; }
+
+.card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-bottom: 8px; }
+.sec-head {
+  width: 100%; border: 0; background: #fff; text-align: left;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 15px 16px; font-size: 18px; font-weight: 700;
+}
+.open > .sec-head { color: var(--brand); box-shadow: inset 4px 0 0 var(--brand); }
+.sec-head .meta { color: var(--muted); font-weight: 400; font-size: 15px; display: flex; align-items: center; gap: 10px; }
+.chev { transition: transform .15s; display: inline-block; font-size: 20px; line-height: 1; color: var(--muted); }
+.open > .sec-head .chev { transform: rotate(90deg); color: var(--brand); }
+.sec-body { display: none; border-top: 1px solid var(--line); }
+.open > .sec-body { display: block; }
+
+.row {
+  width: 100%; border: 0; border-bottom: 1px solid var(--line); background: #fff;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 16px; text-align: left; min-height: 56px;
+}
+.row:last-child { border-bottom: 0; }
+.row:active { background: var(--bg); }
+.row .sub { color: var(--muted); font-size: 14px; }
+/* Green circle "+" like their add-to-cart */
+.plus {
+  flex: none; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--add); color: #fff;
+  display: grid; place-items: center; font-size: 24px; font-weight: 700; line-height: 1;
+}
+.in-cart { display: inline-block; background: var(--add-soft); color: var(--add-dark); font-size: 13px; font-weight: 700; margin-left: 8px; padding: 1px 7px; border-radius: 999px; vertical-align: 1px; }
+.row.new { color: var(--brand); font-weight: 700; }
+.row.new .plus { background: #fff; color: var(--brand); border: 2px solid var(--brand); }
+.empty { color: var(--muted); padding: 16px; text-align: center; }
+
+/* Cart */
+.cart-sec { padding: 9px 16px; font-size: 14px; font-weight: 800; letter-spacing: .05em; color: var(--ink); background: var(--bg); text-transform: uppercase; border-bottom: 1px solid var(--line); box-shadow: inset 4px 0 0 var(--brand); }
+.cart-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.cart-row:last-child { border-bottom: 0; }
+.cart-row .what { flex: 1; min-width: 0; }
+.cart-row .name { font-weight: 700; overflow-wrap: anywhere; }
+.cart-row .qty { color: var(--muted); font-weight: 400; }
+.cart-row .note { font-size: 15px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+.cart-row .note::before { content: "Note: "; font-weight: 700; color: var(--ink); }
+/* Their secondary button: white, magenta border and text */
+.got {
+  flex: none; height: 44px; border: 2px solid var(--brand); color: var(--brand); background: #fff;
+  border-radius: var(--radius); padding: 0 14px; font-weight: 700; font-size: 15px;
+}
+.got:active { background: var(--brand); color: #fff; }
+.done-msg { text-align: center; padding: 26px 16px; color: var(--muted); }
+.done-msg b { display: block; color: var(--add); font-size: 20px; margin-bottom: 4px; }
+
+/* Bottom bar: their primary button */
+.cartbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: #fff; border-top: 1px solid var(--line);
+}
+.cartbar button {
+  width: 100%; max-width: 640px; display: block; margin: 0 auto;
+  border: 0; border-radius: var(--radius); background: var(--brand); color: #fff;
+  height: 50px; font-size: 18px; font-weight: 700;
+}
+.cartbar button:active { background: var(--brand-dark); }
+
+/* Add sheet */
+.backdrop { position: fixed; inset: 0; background: rgba(0,25,25,.45); z-index: 20; display: none; }
+.backdrop.show { display: block; }
+.sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 21;
+  background: #fff; border-radius: 16px 16px 0 0;
+  padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+  max-width: 640px; margin: 0 auto;
+  transform: translateY(105%); transition: transform .2s ease;
+}
+.sheet.show { transform: none; }
+.sheet h3 { margin: 0 0 2px; font-size: 21px; font-weight: 800; overflow-wrap: anywhere; }
+.sheet .where { color: var(--muted); font-size: 15px; margin-bottom: 12px; }
+.sheet label { display: block; font-weight: 700; font-size: 15px; margin: 12px 0 6px; }
+.sheet input[type=text], .sheet textarea, .sheet select {
+  width: 100%; border: 2px solid var(--line); border-radius: var(--radius); padding: 10px 12px; font-size: 17px; background: #fff;
+}
+.sheet input[type=text]:focus, .sheet textarea:focus, .sheet select:focus { outline: none; border-color: var(--ink); }
+.sheet textarea { resize: none; height: 70px; }
+.stepper { display: flex; align-items: center; border: 2px solid var(--line); border-radius: var(--radius); width: max-content; overflow: hidden; }
+.stepper button { border: 0; background: #fff; color: var(--add); width: 52px; height: 46px; font-size: 26px; font-weight: 700; }
+.stepper button:active { background: var(--add-soft); }
+.stepper output { width: 54px; text-align: center; font-size: 19px; font-weight: 700; border-left: 1px solid var(--line); border-right: 1px solid var(--line); line-height: 46px; }
+.sheet .actions { display: flex; gap: 10px; margin-top: 18px; }
+.btn { flex: 1; height: 50px; border: 0; border-radius: var(--radius); font-size: 18px; font-weight: 700; background: var(--add); color: #fff; }
+.btn:active { background: var(--add-dark); }
+/* Their tertiary button: white, grey border, grey text */
+.btn.ghost { background: #fff; color: var(--muted); border: 2px solid var(--line); flex: .6; }
+
+/* Toast */
+#toast {
+  position: fixed; left: 50%; bottom: 92px; transform: translate(-50%, 20px);
+  background: var(--ink); color: #fff; border-radius: var(--radius); padding: 11px 14px;
+  display: flex; gap: 14px; align-items: center; z-index: 30;
+  opacity: 0; pointer-events: none; transition: .2s; width: max-content; max-width: calc(100% - 24px); font-size: 16px;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+#toast button { border: 0; background: none; color: #ff7aa6; font-weight: 800; font-size: 16px; padding: 4px; }
+
+/* Admin */
+.admin-row { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.admin-row:last-child { border-bottom: 0; }
+.admin-row input { flex: 1 1 100%; border: 2px solid var(--line); border-radius: var(--radius); padding: 9px 10px; }
+.admin-row select { flex: 1; height: 44px; border: 2px solid var(--line); border-radius: var(--radius); padding: 0 10px; background: #fff; }
+.admin-row .del { height: 44px; border: 2px solid var(--line); color: var(--red); background: #fff; border-radius: var(--radius); padding: 0 14px; font-weight: 700; }
+.add-new { padding: 14px; }
+.add-new input, .add-new select { width: 100%; height: 46px; border: 2px solid var(--line); border-radius: var(--radius); padding: 0 12px; margin-bottom: 8px; background: #fff; }
+.add-new .btn { background: var(--brand); }
+.add-new .btn:active { background: var(--brand-dark); }

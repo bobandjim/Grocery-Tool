@@ -1,363 +1,236 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Grocery Order</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            margin: 20px;
-        }
-        #groceryItems {
-            margin-bottom: 20px;
-        }
-        button {
-            background-color: lightgreen;
-            border: none;
-            padding: 10px 15px;
-            cursor: pointer;
-        }
-        button:active {
-            background-color: green;
-            color: white;
-        }
-        .hidden {
-            display: none;
-        }
-        .item-input {
-            margin-top: 10px;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Grocery List</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<h1>Select Grocery Items</h1>
-<form id="groceryForm">
-    <div id="groceryItems"></div>
-    
+<header class="top">
+  <h1><span>Grocery <span class="mark">List</span></span> <a href="admin.html" id="adminLink">Edit items</a></h1>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search for an item" autocomplete="off" enterkeyhint="search">
+    <button class="clear" id="qClear" type="button" aria-label="Clear search" hidden>&times;</button>
+  </div>
+</header>
+
+<main>
+  <div id="browse"><p class="empty">Loading items…</p></div>
+
+  <h2 class="block" id="cart">Cart <span class="count" id="cartCount">0</span></h2>
+  <div class="card" id="cartList"><p class="empty">Loading cart…</p></div>
+</main>
+
+<div class="cartbar"><button type="button" id="toCart">Cart</button></div>
+
+<div class="backdrop" id="backdrop"></div>
+<form class="sheet" id="sheet" autocomplete="off">
+  <h3 id="sName"></h3>
+  <div class="where" id="sWhere"></div>
+  <div id="sNewFields">
+    <label for="sNewName">Item name</label>
+    <input type="text" id="sNewName" maxlength="80">
+    <label for="sSection">Section</label>
+    <select id="sSection"></select>
+  </div>
+  <label>Quantity</label>
+  <div class="stepper">
+    <button type="button" id="sMinus" aria-label="Less">&minus;</button>
+    <output id="sQty">1</output>
+    <button type="button" id="sPlus" aria-label="More">+</button>
+  </div>
+  <label for="sNote">Note for the shopper (optional)</label>
+  <textarea id="sNote" maxlength="200" placeholder="e.g. the low sodium one, or whichever is on sale"></textarea>
+  <div class="actions">
+    <button type="button" class="btn ghost" id="sCancel">Cancel</button>
+    <button type="submit" class="btn" id="sGo">Add to cart</button>
+  </div>
 </form>
 
+<div id="toast" role="status" aria-live="polite"></div>
 
-
-<p id="lastOrderDisplay" class="hidden"></p>
-<p id="orderFeedback" style="color: green;" class="hidden"></p>
-
-<h2>Your Cart</h2>
-<div id="cartItems" class="hidden"></div>
-
-
-<!-- Firebase SDKs -->
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<script src="common.js"></script>
 <script>
-    // Your web app's Firebase configuration
-    const firebaseConfig = {
-        apiKey: "AIzaSyBgz0JBDmtW-GZt1d0ea-AgWnGUvbHKUkw",
-        authDomain: "grocery-backend-a1dc8.firebaseapp.com",
-        databaseURL: "https://grocery-backend-a1dc8-default-rtdb.firebaseio.com",
-        projectId: "grocery-backend-a1dc8",
-        storageBucket: "grocery-backend-a1dc8.appspot.com",
-        messagingSenderId: "701141752604",
-        appId: "1:701141752604:web:eeb51444deb7eb759f78d9"
-    };
+let catalog = { items: [], sections: sortSections(ORDER) };
+let cart = [];            // [{key, itemName, quantity, note, itemKey, section}]
+let loadedCatalog = false, loadedCart = false;
+const open = new Set();   // sections the user has expanded
+const $ = (id) => document.getElementById(id);
+if (TEST) $('adminLink').href = 'admin.html?test';
 
-    // Initialize Firebase
-    firebase.initializeApp(firebaseConfig);
-    const database = firebase.database();
+// ---------- live data (one listener each) ----------
+db.ref(CATALOG).on('value', (snap) => {
+  catalog = readCatalog(snap.val());
+  loadedCatalog = true;
+  renderBrowse(); renderCart();
+}, (e) => { $('browse').replaceChildren(el('p', { class: 'empty' }, 'Could not load items. Check your connection.')); console.error(e); });
 
-    // Function to fetch grocery items from Firebase
-    function fetchGroceryItems() {
-        const itemsRef = database.ref('Grocery Items/');
-        itemsRef.on('value', (snapshot) => {
-            const categories = snapshot.val();
-            
-            console.log('Categories:', categories); // Log the categories fetched
-            const groceryItemsDiv = document.getElementById("groceryItems");
-            groceryItemsDiv.innerHTML = ""; // Clear existing items
+db.ref(CART).on('value', (snap) => {
+  cart = Object.entries(snap.val() || {})
+    .filter(([, v]) => v && v.itemName)
+    .map(([key, v]) => ({ key, ...v }));
+  loadedCart = true;
+  renderCart(); renderBrowse();
+}, (e) => { $('cartList').replaceChildren(el('p', { class: 'empty' }, 'Could not load the cart. Check your connection.')); console.error(e); });
 
-            if (categories) {
-                // Loop through each category
-                for (let category in categories) {
-                    const items = categories[category]; // Get items under each category
-                    
-                    // Create a section for each category
-                    const categoryDiv = document.createElement("div");
-                    const categoryHeading = document.createElement("h3");
-                    categoryHeading.textContent = category; // Set category name
-                    categoryDiv.appendChild(categoryHeading);
-                    
-                    // Create a toggle button to show/hide items
-                    const toggleButton = document.createElement("button");
-                    toggleButton.textContent = "Show Options";
-                    toggleButton.type = "button"; // Prevent form submission
-                    toggleButton.onclick = () => {
-                        const itemList = document.getElementById(category + "-items");
-                        const inputDiv = document.querySelector(`#${category}-items .item-input`); // Get the input div for the category
+// Which section a cart line belongs in: the item's current section in the
+// catalog (so moving an item on the admin page moves it here too).
+function sectionOf(line) {
+  const byKey = line.itemKey && catalog.items.find(i => i.key === line.itemKey);
+  if (byKey) return byKey.section;
+  const byName = catalog.items.find(i => norm(i.name) === norm(line.itemName));
+  if (byName) return byName.section;
+  return line.section || OTHER;
+}
+const inCartCount = (item) => cart.filter(l => l.itemKey === item.key || norm(l.itemName) === norm(item.name)).length;
 
-                        // Toggle the display property of the item list and input
-                        if (itemList.style.display === "none" || itemList.style.display === "") {
-                            itemList.style.display = "block"; // Show the item list
-                            inputDiv.style.display = "block"; // Also show the add new item section
-                            toggleButton.textContent = "Hide Options"; // Update button text
-                        } else {
-                            itemList.style.display = "none"; // Hide the item list
-                            inputDiv.style.display = "none"; // Also hide the add new item section
-                            toggleButton.textContent = "Show Options"; // Update button text
-                        }
-                    };
-                    categoryDiv.appendChild(toggleButton);
+// ---------- browse + search ----------
+function itemRow(item, showSection) {
+  const n = inCartCount(item);
+  return el('button', { type: 'button', class: 'row', onclick: () => openSheet({ item }) },
+    el('span', {},
+      item.name,
+      n ? el('span', { class: 'in-cart' }, n > 1 ? `✓ in cart ×${n}` : '✓ in cart') : null,
+      showSection ? el('div', { class: 'sub' }, item.section) : null),
+    el('span', { class: 'plus', 'aria-hidden': 'true' }, '+'));
+}
 
-                    // Create a div to hold items
-                    const itemListDiv = document.createElement("div");
-                    itemListDiv.id = category + "-items"; // Unique ID for item list
-                    itemListDiv.className = "item-list"; // Class for styling
-                    itemListDiv.style.display = "none"; // Initially hide the items
+function renderBrowse() {
+  if (!loadedCatalog) return;
+  const box = $('browse');
+  const q = $('q').value.trim();
 
-                    console.log('Items:', items);
+  if (q) {
+    const words = norm(q).split(/\s+/);
+    const hits = catalog.items.filter(i => words.every(w => norm(i.name).includes(w)));
+    const exact = hits.some(i => norm(i.name) === norm(q));
+    const card = el('div', { class: 'card' });
+    hits.forEach(i => card.append(itemRow(i, true)));
+    if (!hits.length) card.append(el('p', { class: 'empty' }, `No items match “${q}”.`));
+    if (!exact) card.append(el('button', { type: 'button', class: 'row new', onclick: () => openSheet({ newName: q }) },
+      el('span', {}, `Add “${q}” as a new item`), el('span', { class: 'plus' }, '+')));
+    box.replaceChildren(card);
+    return;
+  }
 
-                    // Convert items to an array of [key, value] pairs
-                    const itemsArray = Object.entries(items);
+  box.replaceChildren(...catalog.sections.map(sec => {
+    const items = catalog.items.filter(i => i.section === sec);
+    if (!items.length && sec !== OTHER && !ORDER.includes(sec)) return null;
+    const card = el('div', { class: 'card' + (open.has(sec) ? ' open' : '') });
+    const body = el('div', { class: 'sec-body' },
+      items.map(i => itemRow(i, false)),
+      el('button', { type: 'button', class: 'row new', onclick: () => openSheet({ newName: '', section: sec }) },
+        el('span', {}, `Add a new item to ${sec}`), el('span', { class: 'plus' }, '+')));
+    card.append(
+      el('button', { type: 'button', class: 'sec-head', 'aria-expanded': String(open.has(sec)), onclick: () => {
+        open.has(sec) ? open.delete(sec) : open.add(sec);
+        renderBrowse();
+      } }, sec, el('span', { class: 'meta' }, String(items.length), el('span', { class: 'chev' }, '›'))),
+      body);
+    return card;
+  }).filter(Boolean));
+}
 
-                    // Sort the array based on the value (text string)
-                    const sortedItemsArray = itemsArray.sort((a, b) => {
-                        const valueA = a[1].toLowerCase(); // Get the value for the first item
-                        const valueB = b[1].toLowerCase(); // Get the value for the second item
-                        if (valueA < valueB) return -1; // Sort ascending
-                        if (valueA > valueB) return 1; // Sort ascending
-                        return 0; // They are equal
-                    });
+$('q').addEventListener('input', () => { $('qClear').hidden = !$('q').value; renderBrowse(); });
+$('qClear').addEventListener('click', () => { $('q').value = ''; $('qClear').hidden = true; renderBrowse(); $('q').focus(); });
 
-              
+// ---------- cart ----------
+function renderCart() {
+  if (!loadedCart) return;
+  const box = $('cartList');
+  $('cartCount').textContent = cart.length;
+  $('toCart').textContent = cart.length ? `Cart · ${cart.length} item${cart.length === 1 ? '' : 's'}` : 'Cart is empty';
 
+  if (!cart.length) {
+    box.replaceChildren(el('div', { class: 'done-msg' }, el('b', {}, 'All done!'), 'Nothing left on the list.'));
+    return;
+  }
+  const groups = {};
+  cart.forEach(l => (groups[sectionOf(l)] ||= []).push(l));
+  box.replaceChildren(...sortSections(Object.keys(groups)).flatMap(sec => [
+    el('div', { class: 'cart-sec' }, sec),
+    ...groups[sec]
+      .sort((a, b) => a.itemName.localeCompare(b.itemName, undefined, { sensitivity: 'base' }))
+      .map(l => el('div', { class: 'cart-row' },
+        el('div', { class: 'what' },
+          el('div', { class: 'name' }, l.itemName.trim(), ' ', el('span', { class: 'qty' }, `×${l.quantity || 1}`)),
+          l.note ? el('div', { class: 'note' }, l.note) : null),
+        el('button', { type: 'button', class: 'got', onclick: () => gotIt(l) }, 'Got it ✓')))
+  ]));
+}
 
+function gotIt(line) {
+  const { key, ...data } = line;
+  db.ref(`${CART}/${key}`).remove()
+    .then(() => toast(`Removed ${data.itemName.trim()}`, { label: 'Undo', run: () => db.ref(`${CART}/${key}`).set(data) }))
+    .catch(() => toast('Could not remove it. Check your connection.'));
+}
 
+$('toCart').addEventListener('click', () => $('cart').scrollIntoView({ behavior: 'smooth' }));
 
-// Loop through each item in the category
-sortedItemsArray.forEach(([itemKey, item]) => {
-    // Create a label for the item name
-    const label = document.createElement("label");
-    label.textContent = item; // Set the display text for the item name
+// ---------- add sheet ----------
+let sheetItem = null, qty = 1;
+function openSheet({ item, newName, section }) {
+  sheetItem = item || null;
+  qty = 1; $('sQty').textContent = qty;
+  $('sNote').value = '';
+  const isNew = !item;
+  $('sNewFields').hidden = !isNew;
+  if (isNew) {
+    $('sName').textContent = 'New item';
+    $('sWhere').textContent = 'It will be saved to the item list and added to the cart.';
+    $('sNewName').value = newName || '';
+    $('sSection').replaceChildren(...catalog.sections.map(s => el('option', { value: s }, s)));
+    $('sSection').value = section || OTHER;
+  } else {
+    $('sName').textContent = item.name;
+    $('sWhere').textContent = item.section;
+  }
+  $('backdrop').classList.add('show');
+  $('sheet').classList.add('show');
+  if (isNew && !newName) setTimeout(() => $('sNewName').focus(), 200);
+}
+function closeSheet() {
+  $('backdrop').classList.remove('show');
+  $('sheet').classList.remove('show');
+  document.activeElement && document.activeElement.blur();
+}
+$('sMinus').addEventListener('click', () => { qty = Math.max(1, qty - 1); $('sQty').textContent = qty; });
+$('sPlus').addEventListener('click', () => { qty = Math.min(99, qty + 1); $('sQty').textContent = qty; });
+$('sCancel').addEventListener('click', closeSheet);
+$('backdrop').addEventListener('click', closeSheet);
 
-    // Create a div for quantity input and button (all inline)
-    const itemContainerDiv = document.createElement("div");
-    itemContainerDiv.style.display = "flex"; // Use flex to arrange elements inline
-    itemContainerDiv.style.alignItems = "center"; // Vertically align items
-    itemContainerDiv.style.marginBottom = "10px"; // Add margin between items
-
-    // Create the quantity input
-    const quantityInput = document.createElement("input");
-    quantityInput.type = "number";
-    quantityInput.value = 1; // Default to 1
-    quantityInput.min = 1; // Minimum value is 1
-    quantityInput.style.width = "50px"; // Set width for better appearance
-    quantityInput.style.marginLeft = "10px"; // Add spacing between label and input
-
-    // Create an "Add to Cart" button
-    const addToCartButton = document.createElement("button");
-    addToCartButton.textContent = "Add to Cart";
-    addToCartButton.style.marginLeft = "10px"; // Add space between input and button
-    addToCartButton.onclick = function(event) {
-		event.preventDefault();
-        const quantity = parseInt(quantityInput.value); // Get the quantity from the input
-        addToCart(item, quantity); // Call the addToCart function with the item and quantity
-    };
-
-    // Append the label, quantity input, and button to the itemContainerDiv
-    itemContainerDiv.appendChild(label);      // Append item label
-    itemContainerDiv.appendChild(quantityInput);  // Append quantity input next to label
-    itemContainerDiv.appendChild(addToCartButton); // Append button next to input
-
-    // Append the itemContainerDiv to the itemListDiv
-    itemListDiv.appendChild(itemContainerDiv);
+$('sheet').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  let item = sheetItem;
+  try {
+    if (!item) {
+      const name = $('sNewName').value.trim().replace(/\s+/g, ' ');
+      if (!name) { $('sNewName').focus(); return; }
+      // Reuse an existing item with the same name instead of making a duplicate.
+      item = catalog.items.find(i => norm(i.name) === norm(name));
+      if (!item) {
+        const section = $('sSection').value || OTHER;
+        const ref = db.ref(`${CATALOG}/${section}`).push();
+        await ref.set(name);
+        item = { key: ref.key, name, section };
+      }
+    }
+    const note = $('sNote').value.trim();
+    await db.ref(CART).push({ itemName: item.name, quantity: qty, itemKey: item.key, section: item.section, ...(note ? { note } : {}) });
+    closeSheet();
+    toast(`Added ${item.name}${qty > 1 ? ' ×' + qty : ''}`);
+    if ($('q').value) { $('q').value = ''; $('qClear').hidden = true; renderBrowse(); }
+  } catch (e) {
+    console.error(e);
+    toast('Could not add it. Check your connection.');
+  }
 });
-
-
-
-                    // Add input box and button for adding new items
-                    const inputDiv = document.createElement("div");
-                    inputDiv.className = "item-input";
-                    const newItemInput = document.createElement("input");
-                    newItemInput.type = "text";
-                    newItemInput.placeholder = "Add new item";
-                    const addButton = document.createElement("button");
-                    addButton.type = "button"; // Prevent form submission
-                    addButton.textContent = "Add";
-                    addButton.onclick = () => addItem(category, newItemInput.value); // Call addItem function
-                    
-                    inputDiv.appendChild(newItemInput);
-                    inputDiv.appendChild(addButton);
-                    itemListDiv.appendChild(inputDiv); // Append input box and button to itemListDiv
-
-                    // Append itemListDiv to the categoryDiv
-                    categoryDiv.appendChild(itemListDiv);
-                    groceryItemsDiv.appendChild(categoryDiv); // Add the category div to the main div
-                }
-            } else {
-                console.log('No categories found in the database.'); // Log if no data found
-            }
-        }, (error) => {
-            console.error('Error fetching data:', error); // Log any errors
-        });
-    }
-
-    // Function to add a new item to the selected category
-    function addItem(category, item) {
-        if (item.trim() !== "") {
-            const itemsRef = database.ref(`Grocery Items/${category}`);
-            const newItemRef = itemsRef.push(); // Create a new reference for the item
-            newItemRef.set(item) // Set the value to the item
-                .then(() => {
-                    console.log(`Item "${item}" added to category "${category}".`);
-                    fetchGroceryItems(); // Refresh the list to show the new item
-                })
-                .catch((error) => {
-                    console.error('Error adding item:', error);
-                });
-        } else {
-            alert("Please enter an item name.");
-        }
-    }
-
-    // Call the function to fetch items on page load
-    window.onload = fetchGroceryItems;
-
-    // Function to handle the order button
-    function createOrder() {
-        const groceryItemsDiv = document.getElementById("groceryItems");
-        const selectedItems = [...groceryItemsDiv.querySelectorAll('input[type="checkbox"]:checked')].map(checkbox => checkbox.value);
-
-        // Display the last order
-        const lastOrderDisplay = document.getElementById("lastOrderDisplay");
-        const orderFeedback = document.getElementById("orderFeedback");
-
-        if (selectedItems.length > 0) {
-            lastOrderDisplay.innerText = "You ordered: " + selectedItems.join(", ");
-            lastOrderDisplay.classList.remove("hidden");
-            orderFeedback.innerText = "Thank you for your order!";
-            orderFeedback.classList.remove("hidden");
-        } else {
-            lastOrderDisplay.innerText = "No items selected.";
-            lastOrderDisplay.classList.remove("hidden");
-            orderFeedback.innerText = "";
-            orderFeedback.classList.add("hidden");
-        }
-    }
-
-    // Function to reset the order
-    function resetOrder() {
-        const groceryItemsDiv = document.getElementById("groceryItems");
-        groceryItemsDiv.querySelectorAll('input[type="checkbox"]').forEach(checkbox => {
-            checkbox.checked = false; // Uncheck all checkboxes
-        });
-        document.getElementById("lastOrderDisplay").classList.add("hidden");
-        document.getElementById("orderFeedback").classList.add("hidden");
-    }
-
-
-
-// Function to add selected item with quantity to the cart
-// Function to add selected item with quantity to the cart
-function addToCart(item, quantity) {
-    const userId = "userID_1"; // Replace with the actual user ID if you have user authentication
-    const cartRef = database.ref(`Cart/${userId}`);
-
-    // Create a new reference for the cart item
-    const newCartItemRef = cartRef.push();
-
-    // Create a JSON object to send to the database
-    const cartItemData = {
-        itemName: item,
-        quantity: quantity
-    };
-
-    // Set the value of the item in the cart with its quantity
-    newCartItemRef.set(cartItemData) // This is where the JSON object is used
-        .then(() => {
-            console.log(`Item "${item}" with quantity ${quantity} added to the cart.`);
-            // Reset the quantity input box to 1 after the item is added
-            document.querySelector(`input[type="number"]`).value = 1;
-        })
-        .catch((error) => {
-            console.error('Error adding item to cart:', error);
-        });
-		fetchCartItems();
-}
-
-
-// Call the function to fetch items on page load
-window.onload = function() {
-    fetchGroceryItems(); // Fetch grocery items
-    fetchCartItems();    // Fetch cart items
-};
-
-
-
-
-
-
-// Function to fetch cart items
-function fetchCartItems() {
-    const userId = "userID_1"; // Use the actual user ID as needed
-    const cartRef = database.ref(`Cart/${userId}`);
-
-    cartRef.on('value', (snapshot) => {
-        const cartItems = snapshot.val();
-        const cartItemsDiv = document.getElementById("cartItems");
-        cartItemsDiv.innerHTML = ""; // Clear existing cart items
-
-        if (cartItems) {
-            const itemsArray = Object.entries(cartItems); // Convert to array of [key, value] pairs
-            
-            // Sort the array based on item names (the itemName key)
-            const sortedItemsArray = itemsArray.sort((a, b) => {
-                const itemA = a[1].itemName.toLowerCase();
-                const itemB = b[1].itemName.toLowerCase();
-                return itemA.localeCompare(itemB); // Sort alphabetically
-            });
-
-            // Create a list of cart items
-            sortedItemsArray.forEach(([key, { itemName, quantity }]) => {
-                const itemDisplay = document.createElement("div");
-                itemDisplay.textContent = `${itemName} x ${quantity} `; // Display item and quantity
-
-                // Create a Remove button
-                const removeButton = document.createElement("button");
-                removeButton.textContent = "Remove";
-                removeButton.onclick = function() {
-                    removeFromCart(key); // Call remove function with item key
-                };
-
-                itemDisplay.appendChild(removeButton); // Add button to item display
-                cartItemsDiv.appendChild(itemDisplay); // Add item display to cart
-            });
-
-            // Show the cart section
-            cartItemsDiv.classList.remove("hidden"); // Show the cart section
-        } else {
-            cartItemsDiv.textContent = "Your cart is empty."; // Display message for empty cart
-        }
-    }, (error) => {
-        console.error('Error fetching cart items:', error); // Log any errors
-    });
-}
-
-// Function to remove an item from the cart
-function removeFromCart(itemKey) {
-    const userId = "userID_1"; // Use the actual user ID as needed
-    const itemRef = database.ref(`Cart/${userId}/${itemKey}`); // Reference to the specific item
-
-    itemRef.remove() // Remove the item from the database
-        .then(() => {
-            console.log(`Item with key "${itemKey}" removed from cart.`);
-            fetchCartItems(); // Refresh the cart display after removal
-        })
-        .catch((error) => {
-            console.error('Error removing item from cart:', error);
-        });
-}
-
 </script>
-
 </body>
 </html>

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex">
+<title>Edit items · Grocery List</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body style="padding-bottom:24px">
+
+<header class="top">
+  <h1><span>Edit <span class="mark">items</span></span> <a href="./" id="backLink">Back to list</a></h1>
+  <div class="search">
+    <input id="q" type="search" placeholder="Find an item to edit" autocomplete="off">
+    <button class="clear" id="qClear" type="button" aria-label="Clear search" hidden>&times;</button>
+  </div>
+</header>
+
+<main>
+  <h2 class="block">Add a new item</h2>
+  <form class="card add-new" id="addForm" autocomplete="off">
+    <input type="text" id="newName" placeholder="Item name" maxlength="80">
+    <select id="newSection"></select>
+    <button type="submit" class="btn" style="width:100%">Add item</button>
+  </form>
+
+  <h2 class="block">All items</h2>
+  <p style="margin:-4px 4px 12px;color:var(--muted);font-size:15px">Change a name and tap away to save it. Pick a new section to move an item.</p>
+  <div id="list"><p class="empty">Loading items…</p></div>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<script src="common.js"></script>
+<script>
+let catalog = { items: [], sections: sortSections(ORDER) };
+const open = new Set();
+const $ = (id) => document.getElementById(id);
+if (TEST) $('backLink').href = './?test';
+
+db.ref(CATALOG).on('value', (snap) => {
+  catalog = readCatalog(snap.val());
+  const keep = $('newSection').value;
+  $('newSection').replaceChildren(...catalog.sections.map(s => el('option', { value: s }, s)));
+  $('newSection').value = keep || OTHER;
+  render();
+}, (e) => { $('list').replaceChildren(el('p', { class: 'empty' }, 'Could not load items.')); console.error(e); });
+
+function editRow(item) {
+  const name = el('input', { type: 'text', value: item.name, maxlength: '80', 'aria-label': 'Item name' });
+  name.addEventListener('change', () => {
+    const v = name.value.trim().replace(/\s+/g, ' ');
+    if (!v) { name.value = item.name; return; }
+    if (v === item.name) return;
+    db.ref(`${CATALOG}/${item.section}/${item.key}`).set(v)
+      .then(() => toast(`Renamed to ${v}`)).catch(() => toast('Could not save. Check your connection.'));
+  });
+  const sec = el('select', { 'aria-label': 'Section' }, catalog.sections.map(s => el('option', { value: s }, s)));
+  sec.value = item.section;
+  sec.addEventListener('change', () => {
+    const to = sec.value;
+    // One update so the item is never in both sections or neither. The key stays the same.
+    db.ref().update({ [`${CATALOG}/${to}/${item.key}`]: item.name, [`${CATALOG}/${item.section}/${item.key}`]: null })
+      .then(() => { open.add(to); toast(`Moved ${item.name} to ${to}`); })
+      .catch(() => toast('Could not move it. Check your connection.'));
+  });
+  const del = el('button', { type: 'button', class: 'del', onclick: () => {
+    if (!confirm(`Delete “${item.name}” from the item list?`)) return;
+    db.ref(`${CATALOG}/${item.section}/${item.key}`).remove()
+      .then(() => toast(`Deleted ${item.name}`, { label: 'Undo', run: () => db.ref(`${CATALOG}/${item.section}/${item.key}`).set(item.name) }))
+      .catch(() => toast('Could not delete it. Check your connection.'));
+  } }, 'Delete');
+  return el('div', { class: 'admin-row' }, name, sec, del);
+}
+
+function render() {
+  const q = norm($('q').value);
+  const box = $('list');
+  if (q) {
+    const words = q.split(/\s+/);
+    const hits = catalog.items.filter(i => words.every(w => norm(i.name).includes(w)));
+    box.replaceChildren(el('div', { class: 'card' }, hits.length ? hits.map(editRow) : el('p', { class: 'empty' }, 'No items match.')));
+    return;
+  }
+  box.replaceChildren(...catalog.sections.map(sec => {
+    const items = catalog.items.filter(i => i.section === sec);
+    const card = el('div', { class: 'card' + (open.has(sec) ? ' open' : '') });
+    card.append(
+      el('button', { type: 'button', class: 'sec-head', onclick: () => { open.has(sec) ? open.delete(sec) : open.add(sec); render(); } },
+        sec, el('span', { class: 'meta' }, String(items.length), el('span', { class: 'chev' }, '›'))),
+      el('div', { class: 'sec-body' }, items.length ? items.map(editRow) : el('p', { class: 'empty' }, 'No items yet.')));
+    return card;
+  }));
+}
+
+$('q').addEventListener('input', () => { $('qClear').hidden = !$('q').value; render(); });
+$('qClear').addEventListener('click', () => { $('q').value = ''; $('qClear').hidden = true; render(); });
+
+$('addForm').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const name = $('newName').value.trim().replace(/\s+/g, ' ');
+  if (!name) { $('newName').focus(); return; }
+  const dupe = catalog.items.find(i => norm(i.name) === norm(name));
+  if (dupe) { toast(`${dupe.name} is already in ${dupe.section}`); return; }
+  const section = $('newSection').value || OTHER;
+  db.ref(`${CATALOG}/${section}`).push(name)
+    .then(() => { $('newName').value = ''; open.add(section); toast(`Added ${name} to ${section}`); })
+    .catch(() => toast('Could not add it. Check your connection.'));
+});
+</script>
+</body>
+</html>
